@@ -1,0 +1,79 @@
+{
+  "lang": "en",
+  "scopes": [
+    {
+      "name": "lock",
+      "patterns": [
+        "Cargo.lock"
+      ]
+    },
+    {
+      "name": "agents",
+      "patterns": [
+        ".agents/skills/",
+        ".commit-grouped.json",
+        "skills-lock.json"
+      ]
+    },
+    {
+      "name": "docs",
+      "patterns": [
+        "README.md",
+        "README.zh.md",
+        "architecture.html",
+        "docs/"
+      ]
+    },
+    {
+      "name": "examples",
+      "patterns": [
+        "WarpComputerUse/examples/",
+        "WarpUI/examples/",
+        "WarpEditor/examples/",
+        "WarpTerminal/examples/"
+      ]
+    },
+    {
+      "name": "shared",
+      "patterns": [
+        "shared/"
+      ]
+    },
+    {
+      "name": "warp-computer-use",
+      "patterns": [
+        "WarpComputerUse/"
+      ]
+    },
+    {
+      "name": "warp-ui",
+      "patterns": [
+        "WarpUI/"
+      ]
+    },
+    {
+      "name": "warp-editor",
+      "patterns": [
+        "WarpEditor/"
+      ]
+    },
+    {
+      "name": "warp-terminal",
+      "patterns": [
+        "WarpTerminal/"
+      ]
+    }
+  ],
+  "order": [
+    "global",
+    "agents",
+    "shared",
+    "warp-computer-use",
+    "warp-ui",
+    "warp-editor",
+    "warp-terminal",
+    "examples",
+    "docs",
+    "lock"
+  ]
+}
