@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>warp-lib — Architecture &amp; Runtime Relationship Explorer</title>
+<style>
+  :root {
+    --bg-void: #080b11;
+    --bg-canvas: #0c1018;
+    --bg-block: #111622;
+    --bg-block-elev: #161d2c;
+    --border-subtle: #1e293b;
+    --border-strong: #334155;
+    --text-primary: #edf2f7;
+    --text-secondary: #94a3b8;
+    --text-muted: #64748b;
+
+    --accent-cyan: #00c2ff;
+    --accent-cyan-soft: rgba(0, 194, 255, 0.14);
+    --accent-emerald: #10b981;
+    --accent-emerald-soft: rgba(16, 185, 129, 0.14);
+    --accent-violet: #8b5cf6;
+    --accent-violet-soft: rgba(139, 92, 246, 0.15);
+    --accent-amber: #f59e0b;
+    --accent-amber-soft: rgba(245, 158, 11, 0.15);
+
+    --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", "SF Mono", "Fira Code", Menlo, Monaco, Consolas, monospace;
+    --radius-lg: 14px;
+    --radius-md: 10px;
+    --radius-sm: 6px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: var(--bg-void);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+
+  body {
+    background-image:
+      radial-gradient(ellipse 75% 45% at 18% -5%, rgba(0, 194, 255, 0.11), transparent 65%),
+      radial-gradient(ellipse 65% 40% at 85% 0%, rgba(139, 92, 246, 0.11), transparent 65%),
+      radial-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 24px 24px;
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    background: rgba(8, 11, 17, 0.88);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .topbar-inner {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .traffic-lights { display: flex; gap: 7px; margin-right: 4px; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; opacity: 0.92; }
+  .dot.r { background: #ff5f56; }
+  .dot.y { background: #ffbd2e; }
+  .dot.g { background: #27c93f; }
+
+  .brand-title {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: -0.02em;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .brand-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--accent-cyan-soft);
+    color: var(--accent-cyan);
+    border: 1px solid rgba(0, 194, 255, 0.34);
+  }
+
+  .top-nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .nav-link {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    padding: 6px 11px;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    transition: all 0.15s ease;
+  }
+  .nav-link:hover { color: var(--text-primary); background: var(--bg-block-elev); border-color: var(--border-subtle); }
+  .lang-toggle { display: inline-flex; background: var(--bg-block); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 2px; margin-left: 8px; }
+  .lang-btn { border: none; background: transparent; color: var(--text-secondary); font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; }
+  .lang-btn.active { background: linear-gradient(135deg, rgba(0, 194, 255, 0.24), rgba(139, 92, 246, 0.24)); color: #fff; box-shadow: inset 0 0 0 1px rgba(0, 194, 255, 0.4); }
+
+  .container { max-width: 1480px; margin: 0 auto; padding: 24px 24px 64px; display: flex; flex-direction: column; gap: 24px; }
+
+  .warp-block {
+    background: var(--bg-block);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.36);
+    position: relative;
+  }
+  .warp-block::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--block-accent, var(--accent-cyan)); }
+  .block-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 12px 20px 12px 22px; background: rgba(22, 29, 44, 0.72); border-bottom: 1px solid var(--border-subtle);
+  }
+  .block-prompt { font-family: var(--font-mono); font-size: 13px; display: flex; align-items: center; gap: 10px; color: var(--text-primary); }
+  .prompt-chevron { color: var(--block-accent, var(--accent-cyan)); font-weight: 700; }
+  .prompt-cwd { color: var(--accent-cyan); font-weight: 600; }
+  .block-meta { display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
+  .exit-ok { color: var(--accent-emerald); background: var(--accent-emerald-soft); border: 1px solid rgba(16, 185, 129, 0.3); padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+  .block-body { padding: 22px 24px 24px 24px; }
+
+  .hero-top { margin-bottom: 20px; }
+  .hero-title {
+    font-size: 28px; font-weight: 750; letter-spacing: -0.025em;
+    background: linear-gradient(95deg, #ffffff 10%, #7dd3fc 55%, #c4b5fd 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 8px;
+  }
+  .hero-sub { color: var(--text-secondary); max-width: 860px; font-size: 14.5px; }
+
+  .kpi-row { display: grid; grid-template-columns: repeat(5, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  @media (max-width: 1024px) { .kpi-row { grid-template-columns: repeat(2, 1fr); } }
+  .kpi-card { background: var(--bg-canvas); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px 16px; }
+  .kpi-value { font-family: var(--font-mono); font-size: 22px; font-weight: 700; color: var(--text-primary); line-height: 1.2; }
+  .kpi-label { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+
+  .suite-grid { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 14px; }
+  @media (max-width: 1120px) { .suite-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 640px) { .suite-grid { grid-template-columns: 1fr; } }
+  .suite-card { background: var(--bg-canvas); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 16px; cursor: pointer; transition: all 0.16s ease; }
+  .suite-card:hover { border-color: var(--suite-color); background: var(--bg-block-elev); transform: translateY(-1px); }
+  .suite-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .suite-name { font-family: var(--font-mono); font-size: 14px; font-weight: 700; color: var(--suite-color); }
+  .pill { font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; }
+  .pill.mit { color: var(--accent-emerald); background: var(--accent-emerald-soft); border-color: rgba(16, 185, 129, 0.35); }
+  .pill.agpl { color: #93c5fd; background: rgba(59, 130, 246, 0.13); border-color: rgba(59, 130, 246, 0.3); }
+  .pill.zero { color: var(--accent-cyan); background: var(--accent-cyan-soft); border-color: rgba(0, 194, 255, 0.38); }
+  .suite-desc { font-size: 12.5px; color: var(--text-secondary); margin-bottom: 10px; }
+  .suite-crates { display: flex; flex-wrap: wrap; gap: 6px; }
+  .mini-chip { font-family: var(--font-mono); font-size: 11px; color: var(--text-primary); background: var(--bg-block); border: 1px solid var(--border-subtle); padding: 2px 7px; border-radius: 5px; }
+
+  .controls-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  .filter-group { display: flex; flex-wrap: wrap; gap: 6px; }
+  .filter-btn {
+    border: 1px solid var(--border-subtle); background: var(--bg-canvas); color: var(--text-secondary);
+    font-family: var(--font-mono); font-size: 11.5px; padding: 6px 11px; border-radius: 7px; cursor: pointer; transition: all 0.15s ease;
+  }
+  .filter-btn:hover { color: var(--text-primary); border-color: var(--border-strong); }
+  .filter-btn.active { background: rgba(0, 194, 255, 0.14); color: #fff; border-color: var(--accent-cyan); }
+  .legend-row { display: flex; align-items: center; gap: 14px; font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); flex-wrap: wrap; }
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .legend-swatch { width: 10px; height: 10px; border-radius: 3px; }
+
+  .graph-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; align-items: start; }
+  @media (max-width: 1180px) { .graph-layout { grid-template-columns: 1fr; } }
+
+  .svg-stage { background: #090d15; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); overflow-x: auto; }
+  #dep-svg { display: block; width: 100%; min-width: 920px; height: auto; user-select: none; }
+
+  .tier-band { fill: rgba(17, 22, 34, 0.58); stroke: rgba(30, 41, 59, 0.78); stroke-width: 1; }
+  .tier-label { font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; fill: #64748b; letter-spacing: 0.06em; }
+  .zone-box { fill: rgba(0, 194, 255, 0.05); stroke: rgba(0, 194, 255, 0.45); stroke-width: 1.2; stroke-dasharray: 5 4; }
+  .zone-box-mit { fill: rgba(16, 185, 129, 0.05); stroke: rgba(16, 185, 129, 0.45); stroke-width: 1.2; stroke-dasharray: 5 4; }
+  .zone-title { font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; }
+
+  .edge-path { fill: none; stroke: rgba(100, 116, 139, 0.26); stroke-width: 1.1; transition: stroke 0.15s ease, opacity 0.15s ease; pointer-events: none; }
+  .edge-path.dim { opacity: 0.08; }
+  .edge-path.dep-out { stroke: var(--accent-cyan); stroke-width: 2.1; opacity: 0.96; }
+  .edge-path.dep-in { stroke: var(--accent-emerald); stroke-width: 2.1; opacity: 0.96; }
+  .edge-path.dep-trans { stroke: rgba(139, 92, 246, 0.72); stroke-width: 1.5; stroke-dasharray: 4 3; opacity: 0.88; }
+
+  .node-group { cursor: pointer; transition: opacity 0.15s ease; }
+  .node-group.dim { opacity: 0.40; }
+  .node-rect { fill: #131a29; stroke: #26334a; stroke-width: 1.2; rx: 7; transition: all 0.15s ease; }
+  .node-group:hover .node-rect { fill: #1a2438; stroke-width: 1.8; }
+  .node-group.selected .node-rect { fill: #1a2640; stroke: #ffffff !important; stroke-width: 2.2; filter: drop-shadow(0 0 8px rgba(0, 194, 255, 0.45)); }
+  .node-group.is-dep .node-rect { stroke: var(--accent-cyan) !important; stroke-width: 1.9; fill: #112236; }
+  .node-group.is-user .node-rect { stroke: var(--accent-emerald) !important; stroke-width: 1.9; fill: #0f2622; }
+  .node-title { font-family: var(--font-mono); font-size: 10.3px; font-weight: 650; fill: #f1f5f9; }
+  .node-sub { font-family: var(--font-mono); font-size: 8.5px; fill: #7c8da6; }
+
+  .inspector { background: var(--bg-canvas); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 18px; position: sticky; top: 72px; }
+  .insp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  .insp-name { font-family: var(--font-mono); font-size: 17px; font-weight: 700; color: #fff; word-break: break-word; }
+  .insp-path { font-family: var(--font-mono); font-size: 11.5px; color: var(--accent-cyan); margin-bottom: 11px; }
+  .insp-desc { font-size: 13px; color: var(--text-secondary); margin-bottom: 14px; line-height: 1.6; }
+  .insp-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+  .insp-stat { background: var(--bg-block); border: 1px solid var(--border-subtle); border-radius: 7px; padding: 8px 10px; text-align: center; }
+  .insp-stat b { display: block; font-family: var(--font-mono); font-size: 14px; color: #fff; }
+  .insp-stat span { font-size: 10.5px; color: var(--text-muted); }
+  .insp-sec { margin-bottom: 13px; }
+  .insp-sec-title { font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 6px; }
+  .chip-list { display: flex; flex-wrap: wrap; gap: 5px; }
+  .dep-chip {
+    font-family: var(--font-mono); font-size: 11px; padding: 3px 8px; border-radius: 5px;
+    border: 1px solid var(--border-subtle); background: var(--bg-block); color: var(--text-primary); cursor: pointer;
+  }
+  .dep-chip.out { border-color: rgba(0, 194, 255, 0.38); color: #7dd3fc; }
+  .dep-chip.out:hover { background: var(--accent-cyan-soft); }
+  .dep-chip.in { border-color: rgba(16, 185, 129, 0.38); color: #6ee7b7; }
+  .dep-chip.in:hover { background: var(--accent-emerald-soft); }
+  .dep-chip.api { cursor: default; color: #cbd5e1; }
+
+  .insp-cmd {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: #070a10; border: 1px solid var(--border-subtle); border-radius: 7px; padding: 8px 10px;
+    font-family: var(--font-mono); font-size: 11px; color: #cbd5e1; margin-bottom: 12px;
+  }
+  .copy-btn { border: 1px solid var(--border-strong); background: var(--bg-block-elev); color: var(--text-primary); font-family: var(--font-mono); font-size: 10.5px; padding: 3px 8px; border-radius: 5px; cursor: pointer; flex-shrink: 0; }
+  .copy-btn:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); }
+
+  .insp-links { display: flex; gap: 8px; }
+  .doc-btn {
+    flex: 1; text-align: center; text-decoration: none; font-family: var(--font-mono); font-size: 11.5px; font-weight: 600;
+    padding: 8px 10px; border-radius: 7px; border: 1px solid rgba(0, 194, 255, 0.4); background: rgba(0, 194, 255, 0.12); color: #7dd3fc;
+  }
+  .doc-btn:hover { background: rgba(0, 194, 255, 0.22); color: #fff; }
+  .doc-btn.secondary { border-color: var(--border-strong); background: var(--bg-block-elev); color: var(--text-secondary); }
+  .doc-btn.secondary:hover { color: #fff; border-color: var(--text-secondary); }
+
+  .pipe-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+  .pipe-tab {
+    border: 1px solid var(--border-subtle); background: var(--bg-canvas); color: var(--text-secondary);
+    font-family: var(--font-mono); font-size: 12px; font-weight: 600; padding: 8px 14px; border-radius: 8px; cursor: pointer;
+  }
+  .pipe-tab:hover { color: #fff; border-color: var(--border-strong); }
+  .pipe-tab.active { color: #fff; border-color: var(--tab-color, var(--accent-cyan)); background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px var(--tab-color, var(--accent-cyan)); }
+
+  .pipeline-stage-wrap { display: grid; grid-template-columns: repeat(5, minmax(175px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  @media (max-width: 1120px) { .pipeline-stage-wrap { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 640px) { .pipeline-stage-wrap { grid-template-columns: 1fr; } }
+  .pipe-step { background: var(--bg-canvas); border: 1px solid var(--border-subtle); border-top: 2px solid var(--pipe-color, var(--accent-cyan)); border-radius: var(--radius-md); padding: 14px; }
+  .pipe-step-num { font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; color: var(--pipe-color, var(--accent-cyan)); margin-bottom: 6px; display: flex; justify-content: space-between; }
+  .pipe-step-crate { font-family: var(--font-mono); font-size: 13px; font-weight: 700; color: #fff; margin-bottom: 6px; }
+  .pipe-step-desc { font-size: 12.5px; color: var(--text-secondary); margin-bottom: 8px; }
+  .pipe-step-symbols { font-family: var(--font-mono); font-size: 10.5px; color: #93c5fd; background: #080c14; border: 1px solid var(--border-subtle); border-radius: 5px; padding: 5px 7px; word-break: break-word; }
+  .pipe-note { background: rgba(0, 194, 255, 0.06); border: 1px solid rgba(0, 194, 255, 0.25); border-radius: 8px; padding: 12px 14px; font-size: 13px; color: #cbd5e1; }
+  .pipe-note code { font-family: var(--font-mono); color: #7dd3fc; font-size: 12px; }
+
+  .search-bar-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .search-input { flex: 1; min-width: 240px; max-width: 440px; background: var(--bg-canvas); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 9px 13px; color: #fff; font-family: var(--font-mono); font-size: 12.5px; outline: none; }
+  .search-input:focus { border-color: var(--accent-cyan); }
+
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-canvas); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; font-family: var(--font-mono); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); background: rgba(22, 29, 44, 0.85); padding: 11px 14px; border-bottom: 1px solid var(--border-subtle); white-space: nowrap; }
+  td { padding: 10px 14px; border-bottom: 1px solid rgba(30, 41, 59, 0.55); vertical-align: middle; }
+  tbody tr { cursor: pointer; transition: background 0.12s ease; }
+  tbody tr:hover { background: rgba(0, 194, 255, 0.06); }
+  tbody tr.selected-row { background: rgba(0, 194, 255, 0.11); }
+  .td-name { font-family: var(--font-mono); font-weight: 650; color: #fff; white-space: nowrap; }
+  .td-path { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted); white-space: nowrap; }
+  .td-num { font-family: var(--font-mono); text-align: right; color: var(--text-secondary); white-space: nowrap; }
+  .td-docs a { font-family: var(--font-mono); font-size: 11.5px; color: #7dd3fc; text-decoration: none; margin-right: 8px; }
+  .td-docs a:hover { text-decoration: underline; color: #fff; }
+
+  .footer { text-align: center; font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted); padding-top: 8px; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="traffic-lights"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div>
+      <div class="brand-title">
+        <span>warp-lib</span>
+        <span class="brand-badge">ARCHITECTURE</span>
+      </div>
+    </div>
+    <nav class="top-nav">
+      <a class="nav-link" href="#overview" data-i18n="nav_overview">概览</a>
+      <a class="nav-link" href="#graph" data-i18n="nav_graph">依赖图谱</a>
+      <a class="nav-link" href="#pipelines" data-i18n="nav_pipelines">运行关系</a>
+      <a class="nav-link" href="#matrix" data-i18n="nav_matrix">全量包索引 (36)</a>
+      <a class="nav-link" id="root-readme-link" href="./README.zh.md">README</a>
+      <div class="lang-toggle">
+        <button class="lang-btn active" id="btn-zh" onclick="setLang('zh')">中文</button>
+        <button class="lang-btn" id="btn-en" onclick="setLang('en')">EN</button>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<main class="container">
+
+  <section class="warp-block" id="overview" style="--block-accent: var(--accent-cyan);">
+    <div class="block-header">
+      <div class="block-prompt">
+        <span class="prompt-chevron">❯</span>
+        <span class="prompt-cwd">~/warp-lib</span>
+        <span class="prompt-cmd">warp-lib inspect --architecture --license-boundaries</span>
+      </div>
+      <div class="block-meta">
+        <span class="exit-ok">exit 0</span>
+        <span>Rust 2024 · 36 Cargo packages · 101 internal edges</span>
+      </div>
+    </div>
+    <div class="block-body">
+      <div class="hero-top">
+        <h1 class="hero-title" data-i18n="hero_title">Warp 可复用基础库架构与运行关系图谱</h1>
+        <p class="hero-sub" data-i18n="hero_sub">
+          从 warpdotdev/warp 抽离而成的 4 大独立库套件与 23 个最小公共底座 crate。支持按套件交互式追踪上下游依赖、审查 MIT / AGPL-3.0 协议边界，并直观理解每个套件从输入到执行的真实运行时链路。
+        </p>
+      </div>
+
+      <div class="kpi-row">
+        <div class="kpi-card">
+          <div class="kpi-value">36</div>
+          <div class="kpi-label" data-i18n="kpi_total">Workspace Cargo 包总数</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value" style="color: var(--accent-cyan);">0</div>
+          <div class="kpi-label" data-i18n="kpi_cua">WarpComputerUse 对 shared/ 依赖数</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value" style="color: var(--accent-emerald);">3 / 33</div>
+          <div class="kpi-label" data-i18n="kpi_license">MIT 协议包 / AGPL-3.0 协议包</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value" style="color: var(--accent-violet);">4</div>
+          <div class="kpi-label" data-i18n="kpi_examples">高复杂度可编译运行示例</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value" style="color: var(--accent-amber);">101</div>
+          <div class="kpi-label" data-i18n="kpi_edges">内部包依赖有向边</div>
+        </div>
+      </div>
+
+      <div class="suite-grid" id="suite-cards"></div>
+    </div>
+  </section>
+
+  <section class="warp-block" id="graph" style="--block-accent: var(--accent-violet);">
+    <div class="block-header">
+      <div class="block-prompt">
+        <span class="prompt-chevron">❯</span>
+        <span class="prompt-cwd">~/warp-lib</span>
+        <span class="prompt-cmd">cargo metadata --no-deps | warp-lib graph --tiered</span>
+      </div>
+      <div class="block-meta">
+        <span class="exit-ok">interactive</span>
+        <span data-i18n="graph_hint">点击任意节点锁定并查看上下游与 README</span>
+      </div>
+    </div>
+    <div class="block-body">
+      <div class="controls-bar">
+        <div class="filter-group" id="graph-filters">
+          <button class="filter-btn active" data-filter="all" onclick="setGraphFilter('all')">All (36)</button>
+          <button class="filter-btn" data-filter="computer_use" onclick="setGraphFilter('computer_use')">WarpComputerUse</button>
+          <button class="filter-btn" data-filter="ui" onclick="setGraphFilter('ui')">WarpUI (MIT)</button>
+          <button class="filter-btn" data-filter="editor" onclick="setGraphFilter('editor')">WarpEditor</button>
+          <button class="filter-btn" data-filter="terminal" onclick="setGraphFilter('terminal')">WarpTerminal</button>
+          <button class="filter-btn" data-filter="shared" onclick="setGraphFilter('shared')">Shared (23)</button>
+          <button class="filter-btn" id="btn-transitive" onclick="toggleTransitive()">模式：仅直接依赖</button>
+          <button class="filter-btn" id="btn-clear-focus" onclick="clearFocus()" data-i18n="btn_clear">全景视图</button>
+        </div>
+        <div class="legend-row">
+          <span class="legend-item"><span class="legend-swatch" style="background: var(--accent-cyan);"></span><span data-i18n="leg_out">上游依赖 (Depends on)</span></span>
+          <span class="legend-item"><span class="legend-swatch" style="background: var(--accent-emerald);"></span><span data-i18n="leg_in">下游引用 (Used by)</span></span>
+          <span class="legend-item"><span class="legend-swatch" style="background: var(--accent-violet);"></span><span data-i18n="leg_trans">传递依赖</span></span>
+        </div>
+      </div>
+
+      <div class="graph-layout">
+        <div class="svg-stage">
+          <svg id="dep-svg" viewBox="0 0 1060 660" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+        <aside class="inspector" id="inspector"></aside>
+      </div>
+    </div>
+  </section>
+
+  <section class="warp-block" id="pipelines" style="--block-accent: var(--accent-emerald);">
+    <div class="block-header">
+      <div class="block-prompt">
+        <span class="prompt-chevron">❯</span>
+        <span class="prompt-cwd">~/warp-lib</span>
+        <span class="prompt-cmd">warp-lib trace --runtime-flow</span>
+      </div>
+      <div class="block-meta">
+        <span class="exit-ok">4 suites</span>
+        <span data-i18n="pipe_hint">展示包之间在真实运行期的调用与数据流向</span>
+      </div>
+    </div>
+    <div class="block-body">
+      <div class="pipe-tabs" id="pipe-tabs"></div>
+      <div id="pipe-content"></div>
+    </div>
+  </section>
+
+  <section class="warp-block" id="matrix" style="--block-accent: var(--accent-amber);">
+    <div class="block-header">
+      <div class="block-prompt">
+        <span class="prompt-chevron">❯</span>
+        <span class="prompt-cwd">~/warp-lib</span>
+        <span class="prompt-cmd">warp-lib packages --all --docs</span>
+      </div>
+      <div class="block-meta">
+        <span class="exit-ok" id="matrix-count">36 / 36</span>
+        <span data-i18n="matrix_hint">支持按包名、路径、协议、API 关键词检索</span>
+      </div>
+    </div>
+    <div class="block-body">
+      <div class="search-bar-row">
+        <input class="search-input" id="search-input" type="text" placeholder="按包名、路径、职责、API、MIT/AGPL 搜索..." oninput="renderTable()" />
+        <div class="filter-group" id="license-filters">
+          <button class="filter-btn active" data-lic="all" onclick="setLicFilter('all')" data-i18n="lic_all">全部协议</button>
+          <button class="filter-btn" data-lic="MIT" onclick="setLicFilter('MIT')">MIT (3)</button>
+          <button class="filter-btn" data-lic="AGPL-3.0-only" onclick="setLicFilter('AGPL-3.0-only')">AGPL-3.0 (33)</button>
+          <button class="filter-btn" data-lic="zero" onclick="setLicFilter('zero')" data-i18n="lic_zero">零内部依赖 (10)</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="th_pkg">Cargo 包</th>
+              <th data-i18n="th_path">路径</th>
+              <th data-i18n="th_lic">协议</th>
+              <th data-i18n="th_role">运行时职责</th>
+              <th style="text-align:right" data-i18n="th_deps">依赖</th>
+              <th style="text-align:right" data-i18n="th_used">被引用</th>
+              <th data-i18n="th_docs">文档</th>
+            </tr>
+          </thead>
+          <tbody id="matrix-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    warp-lib · Standalone Reusable Rust Libraries extracted from warpdotdev/warp · Offline Single-File Explorer
+  </footer>
+</main>
+
+<script>
+const CRATES = [{"name": "computer_use", "rel": "WarpComputerUse/computer_use", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 45, "features": ["test-util"], "targets": ["computer_use (lib)", "use_computer (bin)"], "deps": [], "used_by": ["computer_use_mcp", "warp_computer_use_examples"], "ext_count": 28, "suite": "computer_use", "tier": 1, "order": 1, "zh": "零内部依赖的跨平台桌面自动化核心（macOS/Win/X11/Wayland 截屏、键鼠注入、后台窗口隔离与轨迹录屏）", "en": "Zero-internal-dep cross-platform desktop capture, input synthesis, background window control & action recording", "apis": ["Actor", "TargetedAction", "enumerate_windows", "create_recorder", "end_background_session"]}, {"name": "computer_use_mcp", "rel": "WarpComputerUse/computer_use_mcp", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 10, "features": [], "targets": ["computer_use_mcp (lib)"], "deps": ["computer_use"], "used_by": ["warp_computer_use_examples"], "ext_count": 10, "suite": "computer_use", "tier": 1, "order": 0, "zh": "零 shared/ 依赖的 MCP stdio 服务端，负责视觉坐标缩放（Anthropic/OpenAI）、键位方言转换与异常自动松键", "en": "Zero-shared-dep MCP stdio server owning vision coordinate scaling, key dialects, and stateful session safety", "apis": ["run_stdio", "ComputerUseMcpServer", "ImageConstraints", "KeyDialect"]}, {"name": "warp_computer_use_examples", "rel": "WarpComputerUse/examples", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 1, "features": [], "targets": ["computer_use_studio (bin)"], "deps": ["computer_use", "computer_use_mcp"], "used_by": [], "ext_count": 6, "suite": "computer_use", "tier": 0, "order": 0, "zh": "computer_use_studio 示例 CLI：窗口枚举、视觉缩放矩阵、截图校验、JSON 工作流与 MCP 服务", "en": "computer_use_studio CLI: window inspect, vision scaling matrix, capture check, JSON scripts & MCP stdio", "apis": ["computer_use_studio inspect", "capture", "run-script", "mcp-stdio"]}, {"name": "warp_editor", "rel": "WarpEditor/editor", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 59, "features": ["test-util"], "targets": ["warp_editor (lib)", "buffer_bench (bench)", "char_cell_bench (bench)", "text_layout_bench (bench)"], "deps": ["asset_cache", "ipynb_parser", "markdown_parser", "string-offset", "sum_tree", "vim", "warp_core", "warp_errors", "warp_features", "warp_util", "warpui_core"], "used_by": ["warp_editor_examples"], "ext_count": 34, "suite": "editor", "tier": 1, "order": 4, "zh": "基于 SumTree Rope 的富文本/Markdown/代码编辑器引擎，支持锚点多光标、lazy-DFA 搜索、Histogram Diff 与虚拟视口", "en": "SumTree Rope rich-text & code editor engine with anchors, multi-cursor, lazy-DFA search, Histogram diff & layout", "apis": ["Buffer", "CoreEditorModel", "SearchConfig", "text_diff", "RenderState", "outline_blocks"]}, {"name": "warp_editor_examples", "rel": "WarpEditor/examples", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 1, "features": [], "targets": ["editor_engine_lab (bin)"], "deps": ["markdown_parser", "string-offset", "vim", "warp_editor", "warp_features", "warpui", "warpui_core"], "used_by": [], "ext_count": 6, "suite": "editor", "tier": 0, "order": 2, "zh": "editor_engine_lab 示例：Markdown 往返、多光标正则、Histogram Diff、Undo/Redo、Vim FSA 与 5 万行压测", "en": "editor_engine_lab CLI: Markdown round-trip, multi-cursor regex, Histogram diff, undo/redo, Vim FSA & 50k bench", "apis": ["DocumentEditor", "VimEventRecorder", "demo / outline / search"]}, {"name": "vim", "rel": "WarpEditor/vim", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 13, "features": [], "targets": ["vim (lib)"], "deps": ["string-offset", "warp_core", "warpui_core"], "used_by": ["warp_editor", "warp_editor_examples"], "ext_count": 4, "suite": "editor", "tier": 1, "order": 5, "zh": "UI 无关 Vim 有限状态机（VimFSA/VimModel）、寄存器、文本对象与 TextBuffer 括号/词/段落导航", "en": "UI-agnostic Vim finite-state automaton (VimFSA/VimModel), registers, text objects & TextBuffer motions", "apis": ["VimFSA", "VimModel", "VimEvent", "vim_find_matching_bracket", "vim_word_iterator_from_offset"]}, {"name": "warp_terminal_examples", "rel": "WarpTerminal/examples", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 1, "features": [], "targets": ["block_terminal_runner (bin)"], "deps": ["regex_dfas", "secret_redaction", "warp_completer", "warp_features", "warp_terminal", "warp_util"], "used_by": [], "ext_count": 11, "suite": "terminal", "tier": 0, "order": 3, "zh": "block_terminal_runner 示例：VT100 仿真重排/拆分、真实 Unix PTY + 密钥脱敏、语义 CLI 补全", "en": "block_terminal_runner CLI: VT100 BlockGrid resize/split, real Unix PTY + live secret redaction, CLI completer", "apis": ["LocalCompletionContext", "run_in_unix_pty", "demo / exec / complete"]}, {"name": "secret_redaction", "rel": "WarpTerminal/secret_redaction", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 1, "features": [], "targets": ["secret_redaction (lib)"], "deps": ["regex_dfas", "string-offset", "warp_core", "warp_errors"], "used_by": ["warp_terminal", "warp_terminal_examples"], "ext_count": 6, "suite": "terminal", "tier": 1, "order": 8, "zh": "企业级/用户级双优先级敏感信息检测与脱敏，同时编译字符串正则与终端网格流式 RegexDFAs", "en": "Multi-pattern secret detection & redaction with Enterprise/User priority and dual string/grid DFA engines", "apis": ["set_user_and_enterprise_secret_regexes", "find_secrets_in_text_with_levels", "redact_secrets"]}, {"name": "warp_completer", "rel": "WarpTerminal/warp_completer", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 43, "features": ["test-util"], "targets": ["warp_completer (lib)"], "deps": ["command", "fuzzy_match", "string-offset", "warp_cli", "warp_core", "warp_features", "warp_util", "warpui_core"], "used_by": ["warp_terminal", "warp_terminal_examples"], "ext_count": 18, "suite": "terminal", "tier": 1, "order": 7, "zh": "内置 400+ 命令规格的语义 CLI 补全引擎，支持 Shell 语法解析、别名展开、模糊排序与路径/动态补全", "en": "Semantic CLI completer with 400+ bundled command specs, shell lexing, alias expansion, fuzzy & path ranking", "apis": ["suggestions", "CommandRegistry", "CompletionContext", "PathCompletionContext"]}, {"name": "warp_terminal", "rel": "WarpTerminal/warp_terminal", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 90, "features": ["crash_reporting", "integration_tests", "local_fs", "local_tty", "remote_tty", "test-util", "tui"], "targets": ["warp_terminal (lib)"], "deps": ["channel_versions", "command", "regex_dfas", "secret_redaction", "string-offset", "warp_assets", "warp_cli", "warp_completer", "warp_core", "warp_errors", "warp_features", "warp_isolation_platform", "warp_util", "warpui_core"], "used_by": ["warp_terminal_examples"], "ext_count": 62, "suite": "terminal", "tier": 1, "order": 6, "zh": "Block 化 VT100/TrueColor/OSC-8 终端仿真器（BlockGrid）、Unix/Win PTY 运行时、折行重排/拆分与网格搜索", "en": "Block-oriented VT100/TrueColor/OSC-8 emulator (BlockGrid), cross-platform PTY runtime, reflow/split & search", "apis": ["BlockGrid", "ansi::Processor", "SizeInfo", "ChannelEventListener", "ObfuscateSecrets"]}, {"name": "warpui_examples", "rel": "WarpUI/examples", "license": "MIT", "edition": "2024", "rs_count": 3, "features": [], "targets": ["warpui_workbench (bin)"], "deps": ["warpui"], "used_by": [], "ext_count": 4, "suite": "ui", "tier": 0, "order": 1, "zh": "warpui_workbench 示例应用：原生 Metal GPU 三栏开发者工作台（任务看板/滑块主题实验室/异步流水线）", "en": "warpui_workbench GUI: native Metal multi-pane workbench (Task Board, Theme Sliders, Async Job Runner)", "apis": ["WorkbenchModel", "WorkbenchRoot", "--smoke"]}, {"name": "warpui", "rel": "WarpUI/warpui", "license": "MIT", "edition": "2024", "rs_count": 97, "features": ["defer_scene_build", "enable-metal-frame-capture", "experimental-wgpu-renderer", "fontkit-rasterizer", "integration_tests", "log_named_telemetry_events", "schema_gen", "settings_value", "test-util", "traces"], "targets": ["warpui (lib)", "animated-gradient-text (example)", "animated_images (example)", "autotracking (example)", "blur (example)", "draggable (example)", "example-black-background-box (example)", "flex (example)", "flex-expand (example)", "formatted-text (example)", "frame-capture-test (example)", "image (example)", "list (example)", "manual-scrolling (example)", "percentage (example)", "resizable (example)", "scrolling (example)", "segmented-control (example)", "selectable (example)", "shadows (example)", "slider (example)", "table-sample (example)", "typed_actions (example)", "headless_main_thread (test)"], "deps": ["command", "markdown_parser", "sum_tree", "warp_errors", "warpui_core"], "used_by": ["warp_editor_examples", "warpui_examples"], "ext_count": 82, "suite": "ui", "tier": 1, "order": 2, "zh": "MIT 协议 GPU 桌面渲染与平台层（macOS 原生 Cocoa+Metal，Linux/Win wgpu+WGSL，以及无窗口 Headless 模式）", "en": "MIT-licensed GPU platform layer (native macOS Metal, wgpu/WGSL on Linux & Windows, plus windowless headless mode)", "apis": ["AppBuilder::new", "AppBuilder::new_windowless", "AddWindowOptions", "WindowBounds"]}, {"name": "warpui_core", "rel": "WarpUI/warpui_core", "license": "MIT", "edition": "2024", "rs_count": 183, "features": ["defer_scene_build", "integration_tests", "log_named_telemetry_events", "schema_gen", "settings_value", "test-util", "traces", "tui"], "targets": ["warpui_core (lib)", "tui_file_viewer (example)", "tui_integration (test)"], "deps": ["markdown_parser", "settings_value", "string-offset", "sum_tree", "warp_errors", "warp_util"], "used_by": ["asset_cache", "settings", "vim", "warp_assets", "warp_completer", "warp_core", "warp_editor", "warp_editor_examples", "warp_terminal", "warpui", "warpui_extras"], "ext_count": 63, "suite": "ui", "tier": 1, "order": 3, "zh": "MIT 协议平台无关 UI 运行时核心：全局 App、Entity-Model-Handle 对象图、Element 布局树、TUI 网格与 Scene", "en": "MIT platform-independent UI runtime: global App, Entity-Model-Handle graph, GUI/TUI elements, Keymap & Scene", "apis": ["AppContext", "Entity", "ModelHandle", "ViewHandle", "Element", "Presenter", "Scene"]}, {"name": "asset_cache", "rel": "shared/asset_cache", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 1, "features": [], "targets": ["asset_cache (lib)"], "deps": ["warp_errors", "warpui_core"], "used_by": ["warp_editor"], "ext_count": 10, "suite": "shared", "tier": 2, "order": 6, "zh": "扩展 warpui_core::AssetCache，提供异步 HTTP 下载、磁盘缓存与 16 MiB 上限 data-URI 解码", "en": "Async HTTP URL fetcher, disk persistence cache & safe base64 data-URI decoder for AssetCache", "apis": ["url_source", "url_source_with_persistence", "data_uri_source", "AssetCacheExt"]}, {"name": "channel_versions", "rel": "shared/channel_versions", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 4, "features": ["cli", "default"], "targets": ["channel_versions (lib)", "apply_overrides (bin)", "version_compare (bin)"], "deps": [], "used_by": ["warp_terminal"], "ext_count": 8, "suite": "shared", "tier": 4, "order": 6, "zh": "零内部依赖发布渠道版本解析、比较、覆写规则与更新日志模型（含 2 个 CLI 工具）", "en": "Zero-internal-dep channel version parser, comparator, overrides & changelog models (+ 2 CLI tools)", "apis": ["ChannelVersions", "ParsedVersion", "overrides"]}, {"name": "command", "rel": "shared/command", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 6, "features": ["test-util"], "targets": ["command (lib)"], "deps": ["warp_errors"], "used_by": ["local_control", "warp_completer", "warp_isolation_platform", "warp_terminal", "warp_util", "warpui"], "ext_count": 9, "suite": "shared", "tier": 3, "order": 6, "zh": "跨平台同步/异步子进程启动器，消除 Windows 黑框闪烁并管理 Job Object/WSL", "en": "Cross-platform blocking/async process spawner preventing Windows console flash + Job Object/WSL helpers", "apis": ["blocking::Command", "r#async::Command", "unix / windows / wsl"]}, {"name": "fuzzy_match", "rel": "shared/fuzzy_match", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 1, "features": [], "targets": ["fuzzy_match (lib)"], "deps": [], "used_by": ["warp_completer"], "ext_count": 1, "suite": "shared", "tier": 3, "order": 4, "zh": "零内部依赖模糊打分与通配符路径匹配库，返回精确高亮下标", "en": "Zero-internal-dep Skim fuzzy matcher and glob wildcard path matcher with highlight indices", "apis": ["match_indices", "match_wildcard_pattern", "FuzzyMatchResult"]}, {"name": "ipynb_parser", "rel": "shared/ipynb_parser", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 1, "features": [], "targets": ["ipynb_parser (lib)"], "deps": ["markdown_parser"], "used_by": ["warp_editor"], "ext_count": 3, "suite": "shared", "tier": 3, "order": 1, "zh": "只读 Jupyter Notebook (.ipynb) 解析器，转换为 FormattedText 供编辑器渲染", "en": "Read-only Jupyter (.ipynb) notebook parser producing FormattedText for WarpEditor rendering", "apis": ["ipynb_to_formatted_text", "raw_fallback_formatted_text", "IpynbError"]}, {"name": "warp_isolation_platform", "rel": "shared/isolation_platform", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 5, "features": [], "targets": ["warp_isolation_platform (lib)"], "deps": ["command", "warp_core"], "used_by": ["warp_terminal"], "ext_count": 7, "suite": "shared", "tier": 2, "order": 4, "zh": "容器/沙箱运行环境探测（Docker/K8s/Namespace）与工作负载身份令牌获取", "en": "Sandbox environment detection (Docker, DockerSandbox, Kubernetes, Namespace) & workload tokens", "apis": ["detect", "IsolationPlatformType", "issue_workload_token"]}, {"name": "local_control", "rel": "shared/local_control", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 8, "features": [], "targets": ["local_control (lib)"], "deps": ["command"], "used_by": ["warp_cli"], "ext_count": 9, "suite": "shared", "tier": 2, "order": 3, "zh": "UI 无关本地控制协议：实例发现、窗口/标签/分屏选择器、作用域令牌与 IPC 客户端", "en": "UI-agnostic local control protocol: instance discovery, target selectors, scoped credentials & IPC client", "apis": ["Action", "ControlResponse", "TargetSelector", "InstanceRecord"]}, {"name": "markdown_parser", "rel": "shared/markdown_parser", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 4, "features": [], "targets": ["markdown_parser (lib)"], "deps": [], "used_by": ["ipynb_parser", "warp_editor", "warp_editor_examples", "warpui", "warpui_core"], "ext_count": 7, "suite": "shared", "tier": 3, "order": 0, "zh": "零内部依赖 Markdown 与 HTML 解析器，输出 FormattedText 富文本 IR 与流式增量 Delta", "en": "Zero-internal-dep Markdown & HTML parser outputting FormattedText rich-text IR and streaming deltas", "apis": ["parse_markdown", "parse_markdown_with_gfm_tables", "parse_html", "compute_formatted_text_delta"]}, {"name": "regex_dfas", "rel": "shared/regex_dfas", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 1, "features": [], "targets": ["regex_dfas (lib)"], "deps": [], "used_by": ["secret_redaction", "warp_terminal", "warp_terminal_examples"], "ext_count": 2, "suite": "shared", "tier": 3, "order": 3, "zh": "零内部依赖双向（正向/反向）lazy-DFA 正则匹配器与线程安全状态池", "en": "Zero-internal-dep forward/reverse lazy-DFA regex engine with pooled caches for non-contiguous scans", "apis": ["RegexDFAs::new", "RegexDFAs::new_many", "FindConfig"]}, {"name": "settings", "rel": "shared/settings", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 6, "features": ["integration_tests"], "targets": ["settings (lib)"], "deps": ["settings_value", "warp_errors", "warp_features", "warpui_core", "warpui_extras"], "used_by": ["warp_core"], "ext_count": 7, "suite": "shared", "tier": 2, "order": 2, "zh": "声明式配置注册宏、响应式 SettingsManager、JSON Schema 导出与本地/安全存储路由", "en": "Declarative setting macros, reactive SettingsManager, JSON Schema generation & persistence routing", "apis": ["SettingsManager", "Setting", "SecureSetting", "SettingSection"]}, {"name": "settings_value", "rel": "shared/settings_value", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 1, "features": ["derive"], "targets": ["settings_value (lib)", "derive_tests (test)"], "deps": ["settings_value_derive"], "used_by": ["settings", "warp_core", "warpui_core"], "ext_count": 5, "suite": "shared", "tier": 4, "order": 4, "zh": "定义 SettingsValue trait，为人类可读 TOML 配置文件提供独立于 serde 的序列化通道", "en": "SettingsValue trait offering human-friendly TOML config serialization parallel to serde", "apis": ["SettingsValue::to_file_value", "from_file_value"]}, {"name": "settings_value_derive", "rel": "shared/settings_value_derive", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 1, "features": [], "targets": ["settings_value_derive (proc-macro)"], "deps": [], "used_by": ["settings_value"], "ext_count": 4, "suite": "shared", "tier": 4, "order": 5, "zh": "零内部依赖过程宏，实现 #[derive(SettingsValue)]（枚举自动转 snake_case）", "en": "Zero-internal-dep proc-macro generating #[derive(SettingsValue)] (snake_case enums & structs)", "apis": ["#[derive(SettingsValue)]"]}, {"name": "string-offset", "rel": "shared/string-offset", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 1, "features": [], "targets": ["string_offset (lib)"], "deps": [], "used_by": ["secret_redaction", "vim", "warp_completer", "warp_core", "warp_editor", "warp_editor_examples", "warp_terminal", "warpui_core"], "ext_count": 3, "suite": "shared", "tier": 4, "order": 0, "zh": "零内部依赖强类型文本坐标原语：CharOffset、ByteOffset、StringRange 与 CharCounter", "en": "Zero-internal-dep typed text coordinates: CharOffset, ByteOffset, StringRange & CharCounter", "apis": ["CharOffset", "ByteOffset", "StringRange", "CharCounter"]}, {"name": "sum_tree", "rel": "shared/sum_tree", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 2, "features": ["test-util"], "targets": ["sum_tree (lib)"], "deps": ["warp_errors"], "used_by": ["warp_editor", "warpui", "warpui_core"], "ext_count": 2, "suite": "shared", "tier": 3, "order": 2, "zh": "持久化写时复制 B-tree，支持多维度幺半群摘要与 O(log n) Cursor/FilterCursor 检索", "en": "Persistent copy-on-write B-tree with multi-dimensional monoid summaries and O(log n) Cursor seeking", "apis": ["SumTree", "Item", "Dimension", "Cursor", "FilterCursor"]}, {"name": "virtual-fs", "rel": "shared/virtual_fs", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 1, "features": [], "targets": ["virtual_fs (lib)"], "deps": [], "used_by": [], "ext_count": 3, "suite": "shared", "tier": 4, "order": 7, "zh": "零内部依赖轻量临时文件系统夹具（供 warpui Linux 测试目标使用）", "en": "Zero-internal-dep TempDir virtual filesystem test fixture (used by warpui Linux test targets)", "apis": ["VirtualFS::test", "Dirs", "Stub"]}, {"name": "warp_assets", "rel": "shared/warp_assets", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 1, "features": ["standalone"], "targets": ["warp_assets (lib)"], "deps": ["warpui_core"], "used_by": ["warp_terminal"], "ext_count": 2, "suite": "shared", "tier": 2, "order": 7, "zh": "基于 rust-embed 的编译期内嵌静态 SVG/图标素材，实现 AssetProvider", "en": "Compile-time embedded bundled SVG icons & assets implementing AssetProvider via rust-embed", "apis": ["Assets", "AssetProvider::get"]}, {"name": "warp_cli", "rel": "shared/warp_cli", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 32, "features": ["integration_tests"], "targets": ["warp_cli (lib)"], "deps": ["local_control", "warp_core", "warp_features", "warp_util"], "used_by": ["warp_completer", "warp_terminal"], "ext_count": 14, "suite": "shared", "tier": 2, "order": 1, "zh": "统一 clap CLI 参数定义、后台 Worker（terminal-server）路由、补全生成与 jaq JSON 过滤", "en": "Clap CLI grammar, background worker subcommands (terminal-server), completions & jaq JSON filtering", "apis": ["Args", "AppArgs", "WorkerCommand", "TerminalServerArgs"]}, {"name": "warp_core", "rel": "shared/warp_core", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 37, "features": ["integration_tests", "local_fs", "release_bundle", "standalone", "test-util"], "targets": ["warp_core (lib)"], "deps": ["settings", "settings_value", "string-offset", "warp_errors", "warp_features", "warp_util", "warpui_core", "warpui_extras", "websocket"], "used_by": ["secret_redaction", "vim", "warp_cli", "warp_completer", "warp_editor", "warp_isolation_platform", "warp_terminal"], "ext_count": 38, "suite": "shared", "tier": 2, "order": 0, "zh": "核心共享领域模型：应用路径、执行模式、脱敏日志宏、主题颜色原语、SessionId 与定时器", "en": "Core shared runtime primitives: paths, execution mode, safe logging macros, theme fills, SessionId & timers", "apis": ["AppId", "SessionId", "safe_info!", "paths", "ui::theme"]}, {"name": "warp_errors", "rel": "shared/warp_errors", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 6, "features": ["crash_reporting", "reqwest-errors", "tokio-errors", "websocket-errors"], "targets": ["warp_errors (lib)"], "deps": ["websocket"], "used_by": ["asset_cache", "command", "secret_redaction", "settings", "sum_tree", "warp_core", "warp_editor", "warp_terminal", "warp_util", "warpui", "warpui_core", "warpui_extras"], "ext_count": 7, "suite": "shared", "tier": 4, "order": 2, "zh": "显式错误上报宏（report_error! / report_if_error!）、上下文标注与可选 Sentry 适配", "en": "Explicit error reporting macros (report_error!), context tagging & optional Sentry/HTTP adapters", "apis": ["report_error!", "report_if_error!", "ErrorExt", "with_error_context"]}, {"name": "warp_features", "rel": "shared/warp_features", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 1, "features": ["integration_tests", "test-util"], "targets": ["warp_features (lib)"], "deps": [], "used_by": ["settings", "warp_cli", "warp_completer", "warp_core", "warp_editor", "warp_editor_examples", "warp_terminal", "warp_terminal_examples"], "ext_count": 1, "suite": "shared", "tier": 4, "order": 1, "zh": "零内部依赖无锁原子特性开关注册表与分级渠道常量（需在独立宿主启动时 mark_initialized）", "en": "Zero-internal-dep lock-free atomic FeatureFlag registry & release tiers (call mark_initialized at startup)", "apis": ["FeatureFlag::is_enabled", "mark_initialized", "RELEASE_FLAGS"]}, {"name": "warp_util", "rel": "shared/warp_util", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 19, "features": [], "targets": ["warp_util (lib)"], "deps": ["command", "warp_errors"], "used_by": ["warp_cli", "warp_completer", "warp_core", "warp_editor", "warp_terminal", "warp_terminal_examples", "warpui_core"], "ext_count": 24, "suite": "shared", "tier": 3, "order": 5, "zh": "跨平台/远程路径规范化、ShellFamily 转义、Git/Worktree 辅助、内容版本与取消守卫", "en": "Cross-OS/remote path normalization, ShellFamily escaping, Git helpers, content versions & cancel guards", "apis": ["ShellFamily", "EscapeChar", "standardized_path", "on_cancel"]}, {"name": "warpui_extras", "rel": "shared/warpui_extras", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 14, "features": ["default", "secure_storage", "test-util", "user_preferences", "user_preferences-file", "user_preferences-toml"], "targets": ["warpui_extras (lib)"], "deps": ["warp_errors", "warpui_core"], "used_by": ["settings", "warp_core"], "ext_count": 19, "suite": "shared", "tier": 2, "order": 5, "zh": "跨平台系统密钥链存储（Keychain/SecretService/WinCred）与多后端用户偏好持久化", "en": "OS secure storage (Keychain/Secret Service/WinCred) and TOML/UserDefaults/Registry preference backends", "apis": ["secure_storage", "user_preferences"]}, {"name": "websocket", "rel": "shared/websocket", "license": "AGPL-3.0-only", "edition": "2024", "rs_count": 5, "features": [], "targets": ["websocket (lib)"], "deps": [], "used_by": ["warp_core", "warp_errors"], "ext_count": 22, "suite": "shared", "tier": 4, "order": 3, "zh": "零内部依赖统一原生（含企业 HTTP 代理）与 WASM 的异步 WebSocket 抽象", "en": "Zero-internal-dep unified native (with HTTP proxy tunneling) & WASM WebSocket Stream/Sink", "apis": ["WebSocket", "Message", "Error", "connect_error_http_response"]}];
+const BY_NAME = Object.fromEntries(CRATES.map(function(c) { return [c.name, c]; }));
+
+const SUITE_META = {
+  computer_use: {
+    color: '#00c2ff',
+    title: 'WarpComputerUse',
+    license: 'AGPL-3.0-only',
+    extraPill: { zh: '零 shared/ 依赖', en: 'ZERO shared/ DEPS', cls: 'zero' },
+    zh: '完全独立解耦的跨平台桌面自动化与 MCP stdio 服务端，适合直接嵌入任意 AI Agent。',
+    en: 'Fully decoupled cross-platform desktop automation & MCP stdio server ready for any AI agent.',
+    crates: ['computer_use', 'computer_use_mcp', 'warp_computer_use_examples'],
+    defaultCrate: 'computer_use_mcp'
+  },
+  ui: {
+    color: '#10b981',
+    title: 'WarpUI',
+    license: 'MIT',
+    extraPill: { zh: 'MIT 可商用', en: 'MIT LICENSE', cls: 'mit' },
+    zh: '原生 Metal / wgpu GPU 桌面 UI 框架，提供 Entity-Model-Handle 响应式图、TUI 与无窗口运行时。',
+    en: 'Native Metal / wgpu GPU desktop UI framework with Entity-Model-Handle reactive graph, TUI & headless mode.',
+    crates: ['warpui_core', 'warpui', 'warpui_examples'],
+    defaultCrate: 'warpui_core'
+  },
+  editor: {
+    color: '#8b5cf6',
+    title: 'WarpEditor',
+    license: 'AGPL-3.0-only',
+    extraPill: { zh: 'SumTree Rope + Vim', en: 'SumTree Rope + Vim', cls: 'agpl' },
+    zh: 'B-tree Rope 富文本/Markdown/代码编辑器引擎，支持多光标、lazy-DFA 搜索、Histogram Diff 与 Vim FSA。',
+    en: 'B-tree Rope rich-text & Markdown editor with multi-cursor anchors, lazy-DFA search, Histogram diff & Vim FSA.',
+    crates: ['warp_editor', 'vim', 'warp_editor_examples'],
+    defaultCrate: 'warp_editor'
+  },
+  terminal: {
+    color: '#f59e0b',
+    title: 'WarpTerminal',
+    license: 'AGPL-3.0-only',
+    extraPill: { zh: 'BlockGrid + PTY', en: 'BlockGrid + PTY', cls: 'agpl' },
+    zh: 'Block 化 VT100 终端仿真器、跨平台 PTY 运行时、网格级密钥实时打码与 400+ 命令语义补全引擎。',
+    en: 'Block-oriented VT100 emulator, cross-platform PTY runtime, live grid secret redaction & 400+ spec completer.',
+    crates: ['warp_terminal', 'warp_completer', 'secret_redaction', 'warp_terminal_examples'],
+    defaultCrate: 'warp_terminal'
+  },
+  shared: {
+    color: '#7c8da6',
+    title: 'Shared Foundation',
+    license: 'AGPL-3.0-only'
+  }
+};
+
+const PIPELINES = {
+  computer_use: {
+    color: '#00c2ff',
+    title: { zh: 'WarpComputerUse — AI Agent 桌面控制与视觉闭环', en: 'WarpComputerUse — AI Agent Vision & Desktop Control Loop' },
+    note: {
+      zh: '运行隔离亮点：整条链路对 <code>shared/</code> 零依赖；<code>computer_use_mcp</code> 在会话内缓存原生/模型分辨率比例，确保 Retina 屏坐标往返零漂移，并在异常退出时自动释放所有按住的鼠标/修饰键。',
+      en: 'Isolation highlight: zero dependency on <code>shared/</code>. <code>computer_use_mcp</code> caches native-to-model scale ratios per session for lossless Retina coordinate round-trips and auto-releases held buttons/keys on error.'
+    },
+    steps: [
+      { crate: 'External AI Agent', zh: 'LLM / MCP 宿主通过 stdin/stdout 发起标准 JSON-RPC 工具调用（screenshot / click / type / zoom）。', en: 'External LLM or MCP client invokes standard JSON-RPC tools over stdin/stdout.', symbols: 'MCP JSON-RPC stdio' },
+      { crate: 'computer_use_mcp', zh: 'rmcp 服务端校验模型坐标，按 Anthropic(1568/1.15M) 或 OpenAI(1600/10.24M) 预设逆映射至原生像素，并规范化键位方言。', en: 'rmcp server validates model coordinates, maps scaled coords back to native pixels, and translates key dialects.', symbols: 'run_stdio -> ImageConstraints -> KeyDialect' },
+      { crate: 'computer_use (Actor)', zh: '按 Target::Screen 或 Target::Window {pid, window_id} 路由到 OS 原生后端，管理后台窗口激活隔离会话。', en: 'Dispatches Target::Screen or Target::Window to OS backends while managing background activation isolation.', symbols: 'create_actor() -> Actor::execute(&TargetedAction)' },
+      { crate: 'OS Native Backend', zh: 'macOS 调用 ScreenCaptureKit/CGEvent + 事件 Tap；Windows 走 SendInput/DXGI；Linux 支持 X11 XTest 与 Wayland Portal。', en: 'macOS ScreenCaptureKit/CGEvent + tap; Windows SendInput/DXGI; Linux X11 XTest & Wayland Portal.', symbols: 'mac/ | windows/ | linux/{x11,wayland}' },
+      { crate: 'Recorder & Settle', zh: '等待 UI settle_delay 后回传下采样 PNG 截图给模型；如开启录屏，通过 ffmpeg 合成光标缓动与点击波纹叠加层。', en: 'Waits settle_delay, returns downscaled PNG frame to the model, and optionally composites ffmpeg action overlays.', symbols: 'RecordingActionLog -> overlay.rs -> prepare_recording' }
+    ]
+  },
+  ui: {
+    color: '#10b981',
+    title: { zh: 'WarpUI (MIT) — Entity-Model-Handle 到原生 Metal/WGSL 渲染帧管线', en: 'WarpUI (MIT) — Entity-Model-Handle to Native Metal/WGSL Frame Pipeline' },
+    note: {
+      zh: '所有权与双前端亮点：全局 <code>App</code> 独占所有实体，视图间只持有 <code>ModelHandle</code>/<code>ViewHandle</code>。<code>AppBuilder::new_windowless</code> 复用同一套事件循环跑无头引擎与自动化校验；开启 <code>tui</code> feature 可输出到终端字符网格。',
+      en: 'Ownership & dual front-end: global <code>App</code> owns all entities via handles. <code>AppBuilder::new_windowless</code> runs headless verification, while <code>--features tui</code> targets cell-grid consoles.'
+    },
+    steps: [
+      { crate: 'warpui (Platform)', zh: '捕获 macOS Cocoa / winit 原生键鼠、滚动、窗口尺寸与 IME 预编辑事件，或驱动无窗口事件循环。', en: 'Ingests native macOS Cocoa / winit mouse, keyboard, resize, and IME events (or headless loop ticks).', symbols: 'AppBuilder::new / new_windowless' },
+      { crate: 'warpui_core (App/Core)', zh: '沿 FocusHandle 焦点链匹配 Keymap -> Action，调用 ModelHandle::update 变更状态并通过 flush_effects 批量派发订阅事件。', en: 'Matches Keymap -> Action along FocusHandle chain, mutates models, and dispatches batched subscriptions via flush_effects.', symbols: 'AppContext -> ctx.emit() -> flush_effects()' },
+      { crate: 'View::render & Elements', zh: '脏视图执行 View::render 生成轻量单帧 Element 树（Flex/Container/Slider/SegmentedControl），未变更子树跨帧复用。', en: 'Dirty views build single-frame declarative Element trees while unchanged subtrees recycle cached elements.', symbols: 'View::render(&AppContext) -> Box<dyn Element>' },
+      { crate: 'Presenter & TextLayout', zh: '执行两遍约束布局，调用 CoreText / font-kit 进行字形整形与缓存，将矩形、阴影、边框与字形写入 Scene 图元缓冲。', en: 'Runs constraint layout, shapes glyphs via CoreText/font-kit, and emits primitives into hardware-agnostic Scene.', symbols: 'Presenter::layout + paint -> Scene' },
+      { crate: 'Metal / wgpu GPU', zh: 'macOS 通过编译期 shaders.metal 原生合批上屏；Linux/Windows 经 wgpu + WGSL 提交 Vulkan/DX12 渲染帧。', en: 'Batches quads, shadows, blur, and glyph atlases onto macOS Metal shaders or cross-platform wgpu/WGSL.', symbols: 'shaders.metal | wgpu WGSL -> GPU Frame' }
+    ]
+  },
+  editor: {
+    color: '#8b5cf6',
+    title: { zh: 'WarpEditor — SumTree Rope、多光标、Vim 状态机与免拷贝正则管线', en: 'WarpEditor — SumTree Rope, Multi-Cursor, Vim FSA & Zero-Copy Search Pipeline' },
+    note: {
+      zh: '独立宿主提醒：在 debug 构建中运行 <code>warp_editor</code> 前需先调用 <code>warp_features::mark_initialized()</code>。缓冲区采用 1-indexed 坐标（<code>CharOffset(0)</code> 为首块标记），编辑与 diff 补丁通过 <code>Anchor</code> 保证多光标位置稳定。',
+      en: 'Standalone host note: call <code>warp_features::mark_initialized()</code> at startup in debug builds. Editable text is 1-indexed (<code>CharOffset(1)</code>), and <code>Anchor</code>s keep multi-cursors stable across batch edits.'
+    },
+    steps: [
+      { crate: 'markdown_parser / vim', zh: 'Markdown/HTML/ipynb 经 markdown_parser 解析为 FormattedText；按键序列经 VimModel 状态机规约成强类型 VimEvent。', en: 'Parses Markdown/HTML/ipynb into FormattedText; VimModel reduces modal key sequences into typed VimEvents.', symbols: 'parse_markdown() | VimModel::typed_character()' },
+      { crate: 'CoreEditorModel', zh: '协调 Buffer、BufferSelectionModel、SelectionModel 与 RenderState，统一入口应用用户编辑或 Histogram 增量 diff。', en: 'Coordinates Buffer, selections, and RenderState; applies user edits or incremental Histogram diffs.', symbols: 'update_content() | text_diff() -> to_char_offset_edits()' },
+      { crate: 'Buffer (sum_tree Rope)', zh: '持久化 B-tree Rope 以 O(log n) 执行 InsertAtCharOffsetRanges 批量替换、维护锚点偏移并压入事务级 Undo/Redo 栈。', en: 'Persistent B-tree Rope executes O(log n) multi-range edits, shifts Anchors, and records transactional Undo/Redo.', symbols: 'sum_tree::SumTree + Anchor + UndoStack' },
+      { crate: 'Lazy-DFA Search & Outline', zh: 'Buffer::search 在非连续 SumTree 分片上异步运行 lazy-DFA 正则匹配；outline_blocks() 直接借块计数摘要提取目录。', en: 'Runs cancellable async lazy-DFA regex across SumTree chunks without flattening; outline_blocks() indexes headings.', symbols: 'prepare_search() -> search() | outline_blocks()' },
+      { crate: 'RenderState & Export', zh: '虚拟化视口仅对可见块执行懒排版与图片异步缓存（asset_cache），并支持双向导出 Markdown 与 HTML。', en: 'Virtualized viewport lays out only visible blocks with async asset_cache, plus Markdown/HTML round-trip export.', symbols: 'RenderState | to_markdown() | ranges_as_html()' }
+    ]
+  },
+  terminal: {
+    color: '#f59e0b',
+    title: { zh: 'WarpTerminal — 语义补全、真实 PTY 流、BlockGrid 与实时密钥脱敏管线', en: 'WarpTerminal — Semantic Completion, Live PTY, BlockGrid & Secret Redaction Pipeline' },
+    note: {
+      zh: '核心解耦点：每个命令输出拥有独立 <code>BlockGrid</code>，支持随时 <code>resize</code> 重排与 <code>split</code> 拆分；<code>secret_redaction</code> 同时编译 <code>regex_dfas</code> 供网格逐字节扫描，区分 <code>Enterprise</code> 与 <code>User</code> 脱敏优先级。',
+      en: 'Key decoupling: every command owns an isolated <code>BlockGrid</code> supporting live <code>resize</code> reflow and <code>split</code>. <code>secret_redaction</code> compiles shared <code>regex_dfas</code> for byte-by-byte grid scanning with Enterprise/User precedence.'
+    },
+    steps: [
+      { crate: 'warp_completer', zh: '输入阶段解析 Shell 语法、展开别名，查询内置 400+ 命令签名库与本地目录，经 fuzzy_match 打分返回带说明候选项。', en: 'Lexes shell input, expands aliases, queries 400+ bundled command specs & filesystem entries, and ranks with fuzzy_match.', symbols: 'CommandRegistry::global_instance() -> suggestions()' },
+      { crate: 'PTY / local_tty', zh: '通过 Unix PTY（nix/mio）或 Windows ConPTY 启动子进程与 Shell 集成钩子，经 ChannelEventListener 异步泵出原始字节流。', en: 'Spawns Unix PTY / Windows ConPTY shell processes and streams raw output bytes via ChannelEventListener.', symbols: 'openpty / local_tty -> ChannelEventListener' },
+      { crate: 'ansi::Processor (vte)', zh: '流式解析 VT100/CSI/OSC 控制序列：24-bit TrueColor、进度条同行覆写（\\r\\x1b[2K）、宽字符与 OSC-8 可点击超链接。', en: 'Parses VT100/CSI/OSC streams: TrueColor SGR, progress-bar rewrites, CJK wide glyphs, and OSC-8 hyperlinks.', symbols: 'ansi::Processor::parse_bytes(&mut grid, bytes)' },
+      { crate: 'BlockGrid & GridStorage', zh: '维护紧凑单元格存储与属性区间映射，支持窗口宽度变化自动折行重排（resize）、按行拆分（split）与网格正则搜索（find）。', en: 'Compact cell + attribute-map storage supporting reflowing resize(), block split(), and RegexDFAs find().', symbols: 'BlockGrid::{resize, split, find(&RegexDFAs)}' },
+      { crate: 'secret_redaction', zh: '开启 ObfuscateSecrets::Yes 后基于共享 SECRETS_REGEX 实时识别 AWS/API Key/Bearer/企业令牌，隔离脱敏导出与特权原文视图。', en: 'With ObfuscateSecrets::Yes, scans cells via SECRETS_REGEX to separate redacted UI/share exports from raw views.', symbols: 'scan_full_grid_for_secrets() -> force_secrets_obfuscated()' }
+    ]
+  }
+};
+
+const I18N = {
+  zh: {
+    nav_overview: '概览', nav_graph: '依赖图谱', nav_pipelines: '运行关系', nav_matrix: '全量包索引 (36)',
+    hero_title: 'Warp 可复用基础库架构与运行关系图谱',
+    hero_sub: '从 warpdotdev/warp 抽离而成的 4 大独立库套件与 23 个最小公共底座 crate。支持按套件交互式追踪上下游依赖、审查 MIT / AGPL-3.0 协议边界，并直观理解每个套件从输入到执行的真实运行时链路。',
+    kpi_total: 'Workspace Cargo 包总数', kpi_cua: 'WarpComputerUse 对 shared/ 依赖数',
+    kpi_license: 'MIT 协议包 / AGPL-3.0 协议包', kpi_examples: '高复杂度可编译运行示例', kpi_edges: '内部包依赖有向边',
+    graph_hint: '点击任意节点锁定并查看上下游与 README',
+    btn_transitive_off: '模式：仅直接依赖', btn_transitive_on: '模式：含传递闭包',
+    leg_out: '上游依赖 (Depends on)', leg_in: '下游引用 (Used by)', leg_trans: '传递依赖',
+    pipe_hint: '展示包之间在真实运行期的调用与数据流向', matrix_hint: '支持按包名、路径、协议、API 关键词检索',
+    lic_all: '全部协议', lic_zero: '零内部依赖 (10)',
+    th_pkg: 'Cargo 包', th_path: '路径', th_lic: '协议', th_role: '运行时职责', th_deps: '依赖', th_used: '被引用', th_docs: '文档',
+    tier_labels: [
+      'TIER 0 · 可运行综合示例 (4 EXAMPLES)',
+      'TIER 1 · 四大核心库套件 (9 CORE LIBRARY CRATES)',
+      'TIER 2 · 公共运行时与领域核心 (8 SHARED RUNTIME)',
+      'TIER 3 · 解析器、数据结构与进程工具 (7 SHARED ENGINES)',
+      'TIER 4 · 零内部依赖基础原语 (8 LEAF PRIMITIVES)'
+    ],
+    insp_files: '源文件', insp_deps: '内部依赖', insp_used: '被依赖',
+    insp_apis: '核心类型与入口', insp_features: 'Cargo Features',
+    insp_out: '直接依赖的上游包', insp_in: '直接引用它的下游包',
+    insp_none_out: '零内部工作区依赖（可完全独立复用）', insp_none_in: '顶层叶子包 / 仅用于平台测试',
+    insp_cmd: '构建 / 运行命令', copy: '复制', copied: '已复制',
+    read_zh: '阅读中文 README', read_en: 'English README',
+    search_ph: '按包名、路径、职责、API、MIT/AGPL 搜索...', zone_cua: 'ZERO shared/ DEPS', zone_mit: 'MIT LICENSED', btn_clear: 'Overview', btn_clear: '全景视图'
+  },
+  en: {
+    nav_overview: 'Overview', nav_graph: 'Dependency Graph', nav_pipelines: 'Runtime Flows', nav_matrix: 'Package Matrix (36)',
+    hero_title: 'warp-lib Architecture & Runtime Relationship Explorer',
+    hero_sub: 'Four standalone library suites and 23 minimal foundation crates extracted from warpdotdev/warp. Interactively trace upstream/downstream dependencies, inspect MIT vs AGPL-3.0 boundaries, and follow real runtime data flows.',
+    kpi_total: 'Workspace Cargo Packages', kpi_cua: 'WarpComputerUse shared/ Deps',
+    kpi_license: 'MIT Crates / AGPL-3.0 Crates', kpi_examples: 'Runnable Showcase Examples', kpi_edges: 'Internal Dependency Edges',
+    graph_hint: 'Click any crate node to inspect dependencies & open its README',
+    btn_transitive_off: 'Mode: Direct Deps', btn_transitive_on: 'Mode: Transitive Closure',
+    leg_out: 'Depends on', leg_in: 'Used by', leg_trans: 'Transitive',
+    pipe_hint: 'End-to-end runtime call chains across crates for each suite', matrix_hint: 'Filter by crate name, path, license, or API symbol',
+    lic_all: 'All Licenses', lic_zero: 'Zero Internal Deps (10)',
+    th_pkg: 'Cargo Package', th_path: 'Path', th_lic: 'License', th_role: 'Runtime Role', th_deps: 'Deps', th_used: 'Used By', th_docs: 'Docs',
+    tier_labels: [
+      'TIER 0 · RUNNABLE SHOWCASE EXAMPLES (4 BINARIES)',
+      'TIER 1 · FOUR CORE LIBRARY SUITES (9 LIBRARY CRATES)',
+      'TIER 2 · SHARED RUNTIME & DOMAIN CORE (8 CRATES)',
+      'TIER 3 · PARSERS, ROPE, DFA & PROCESS TOOLS (7 CRATES)',
+      'TIER 4 · LEAF FOUNDATION PRIMITIVES (8 CRATES)'
+    ],
+    insp_files: 'Rust Files', insp_deps: 'WS Deps', insp_used: 'Used By',
+    insp_apis: 'Key Types & Entry Points', insp_features: 'Cargo Features',
+    insp_out: 'Direct Workspace Dependencies', insp_in: 'Direct Dependents (Used By)',
+    insp_none_out: 'Zero internal workspace dependencies (standalone)', insp_none_in: 'Leaf package / platform test target',
+    insp_cmd: 'Build / Run Command', copy: 'Copy', copied: 'Copied',
+    read_zh: '中文 README', read_en: 'Open README.md',
+    search_ph: 'Filter by crate, path, API, feature, MIT/AGPL...', zone_cua: 'ZERO shared/ DEPS', zone_mit: 'MIT LICENSED'
+  }
+};
+
+let state = {
+  lang: 'zh', selected: 'warp_terminal', hovered: null,
+  graphFilter: 'all', transitive: false, activePipe: 'computer_use', licFilter: 'all'
+};
+
+const TIER_Y = [46, 178, 326, 456, 582];
+const NODE_H = 44;
+const POS = {};
+
+function computePositions() {
+  const byTier = [[], [], [], [], []];
+  CRATES.forEach(function(c) { byTier[c.tier].push(c); });
+  byTier.forEach(function(arr) { arr.sort(function(a, b) { return a.order - b.order; }); });
+
+  const tier0Centers = [138, 372, 582, 862];
+  byTier[0].forEach(function(c, i) {
+    const w = 212;
+    POS[c.name] = { x: tier0Centers[i] - w / 2, y: TIER_Y[0], w: w, h: NODE_H, cx: tier0Centers[i], cy: TIER_Y[0] + NODE_H / 2 };
+  });
+
+  const tier1Layout = [
+    { name: 'computer_use_mcp', x: 22,  w: 118 },
+    { name: 'computer_use',     x: 148, w: 102 },
+    { name: 'warpui',           x: 274, w: 82  },
+    { name: 'warpui_core',      x: 364, w: 102 },
+    { name: 'warp_editor',      x: 490, w: 98  },
+    { name: 'vim',              x: 596, w: 66  },
+    { name: 'warp_terminal',    x: 686, w: 108 },
+    { name: 'warp_completer',   x: 802, w: 112 },
+    { name: 'secret_redaction', x: 922, w: 116 }
+  ];
+  tier1Layout.forEach(function(item) {
+    POS[item.name] = { x: item.x, y: TIER_Y[1], w: item.w, h: NODE_H, cx: item.x + item.w / 2, cy: TIER_Y[1] + NODE_H / 2 };
+  });
+
+  [2, 3, 4].forEach(function(t) {
+    const arr = byTier[t];
+    const padX = 22;
+    const gap = 10;
+    const usable = 1060 - padX * 2 - gap * (arr.length - 1);
+    const w = usable / arr.length;
+    arr.forEach(function(c, i) {
+      const x = padX + i * (w + gap);
+      POS[c.name] = { x: x, y: TIER_Y[t], w: w, h: NODE_H, cx: x + w / 2, cy: TIER_Y[t] + NODE_H / 2 };
+    });
+  });
+}
+
+function getTransitiveDeps(startName) {
+  const visited = new Set();
+  const stack = (BY_NAME[startName] ? BY_NAME[startName].deps : []).slice();
+  while (stack.length) {
+    const cur = stack.pop();
+    if (!visited.has(cur)) {
+      visited.add(cur);
+      (BY_NAME[cur] ? BY_NAME[cur].deps : []).forEach(function(d) {
+        if (!visited.has(d)) stack.push(d);
+      });
+    }
+  }
+  return visited;
+}
+
+function suiteColor(suite) {
+  return (SUITE_META[suite] && SUITE_META[suite].color) || '#7c8da6';
+}
+
+function renderSuiteCards() {
+  const el = document.getElementById('suite-cards');
+  const suites = ['computer_use', 'ui', 'editor', 'terminal'];
+  el.innerHTML = suites.map(function(key) {
+    const s = SUITE_META[key];
+    const desc = state.lang === 'zh' ? s.zh : s.en;
+    const extra = state.lang === 'zh' ? s.extraPill.zh : s.extraPill.en;
+    const chips = s.crates.map(function(cn) { return '<span class="mini-chip">' + cn + '</span>'; }).join('');
+    return '<div class="suite-card" style="--suite-color:' + s.color + ';" onclick="focusSuite(\'' + key + '\')">'
+      + '<div class="suite-card-head"><span class="suite-name">' + s.title + '</span>'
+      + '<span class="pill ' + s.extraPill.cls + '">' + extra + '</span></div>'
+      + '<div class="suite-desc">' + desc + '</div>'
+      + '<div class="suite-crates">' + chips + '</div></div>';
+  }).join('');
+}
+
+function focusSuite(suiteKey) {
+  setGraphFilter(suiteKey);
+  selectCrate(SUITE_META[suiteKey].defaultCrate);
+  setActivePipe(suiteKey);
+  document.getElementById('graph').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function buildSvg() {
+  const svg = document.getElementById('dep-svg');
+  const t = I18N[state.lang];
+  const bandDefs = [
+    { y: 14,  h: 92,  label: t.tier_labels[0] },
+    { y: 122, h: 124, label: t.tier_labels[1] },
+    { y: 292, h: 94,  label: t.tier_labels[2] },
+    { y: 422, h: 94,  label: t.tier_labels[3] },
+    { y: 548, h: 94,  label: t.tier_labels[4] }
+  ];
+
+  let out = '<defs>'
+    + '<marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#00c2ff" /></marker>'
+    + '<marker id="arrow-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#10b981" /></marker>'
+    + '<marker id="arrow-violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#8b5cf6" /></marker>'
+    + '</defs>';
+
+  bandDefs.forEach(function(b) {
+    out += '<rect class="tier-band" x="10" y="' + b.y + '" width="1040" height="' + b.h + '" rx="10" />';
+    out += '<text class="tier-label" x="22" y="' + (b.y + 18) + '">' + b.label + '</text>';
+  });
+
+  out += '<rect class="zone-box" x="16" y="150" width="242" height="86" rx="9" />'
+    + '<text class="zone-title" x="26" y="166" fill="#00c2ff">' + t.zone_cua + '</text>'
+    + '<rect class="zone-box-mit" x="268" y="150" width="206" height="86" rx="9" />'
+    + '<text class="zone-title" x="278" y="166" fill="#10b981">' + t.zone_mit + '</text>';
+
+  out += '<g id="edges-layer">';
+  CRATES.forEach(function(src) {
+    const p1 = POS[src.name];
+    src.deps.forEach(function(dstName) {
+      const p2 = POS[dstName];
+      if (!p2) return;
+      let d;
+      if (src.tier === BY_NAME[dstName].tier) {
+        const yArc = p1.y + p1.h + 14 + Math.min(38, Math.abs(p2.cx - p1.cx) * 0.09);
+        d = 'M ' + p1.cx + ' ' + (p1.y + p1.h) + ' Q ' + ((p1.cx + p2.cx) / 2) + ' ' + yArc + ' ' + p2.cx + ' ' + (p2.y + p2.h);
+      } else if (src.tier < BY_NAME[dstName].tier) {
+        const y1 = p1.y + p1.h, y2 = p2.y, midY = (y1 + y2) / 2;
+        d = 'M ' + p1.cx + ' ' + y1 + ' C ' + p1.cx + ' ' + midY + ', ' + p2.cx + ' ' + midY + ', ' + p2.cx + ' ' + y2;
+      } else {
+        const y1 = p1.y, y2 = p2.y + p2.h, midY = (y1 + y2) / 2;
+        d = 'M ' + p1.cx + ' ' + y1 + ' C ' + p1.cx + ' ' + midY + ', ' + p2.cx + ' ' + midY + ', ' + p2.cx + ' ' + y2;
+      }
+      out += '<path class="edge-path" data-src="' + src.name + '" data-dst="' + dstName + '" d="' + d + '" />';
+    });
+  });
+  out += '</g>';
+
+  out += '<g id="nodes-layer">';
+  CRATES.forEach(function(c) {
+    const p = POS[c.name];
+    const col = suiteColor(c.suite);
+    let shortName = c.name;
+    if (c.name === 'warp_isolation_platform') shortName = 'isolation_plat';
+    else if (c.name === 'settings_value_derive') shortName = 'settings_val_drv';
+    else if (c.name === 'channel_versions') shortName = 'channel_vers';
+    else if (c.name === 'settings_value') shortName = 'settings_val';
+    else if (c.name === 'computer_use_mcp') shortName = 'comp_use_mcp';
+    const subTxt = (c.license === 'MIT' ? 'MIT' : 'AGPL') + ' · ' + c.deps.length + 'd/' + c.used_by.length + 'u';
+    out += '<g class="node-group" data-name="' + c.name + '" data-suite="' + c.suite + '" onclick="selectCrate(\'' + c.name + '\')" onmouseenter="hoverCrate(\'' + c.name + '\')" onmouseleave="hoverCrate(null)">'
+      + '<rect class="node-rect" x="' + p.x + '" y="' + p.y + '" width="' + p.w + '" height="' + p.h + '" />'
+      + '<rect x="' + p.x + '" y="' + p.y + '" width="3.5" height="' + p.h + '" rx="2" fill="' + col + '" />'
+      + '<text class="node-title" x="' + (p.x + 9) + '" y="' + (p.y + 19) + '">' + shortName + '</text>'
+      + '<text class="node-sub" x="' + (p.x + 9) + '" y="' + (p.y + 34) + '">' + subTxt + '</text>'
+      + '<title>' + c.name + ' (' + c.rel + ')</title></g>';
+  });
+  out += '</g>';
+
+  svg.innerHTML = out;
+  updateGraphVisuals();
+}
+
+function updateGraphVisuals() {
+  const focus = state.hovered || state.selected;
+  const focusCrate = BY_NAME[focus];
+  const directDeps = new Set(focusCrate ? focusCrate.deps : []);
+  const directUsers = new Set(focusCrate ? focusCrate.used_by : []);
+  const transDeps = (focus && state.transitive) ? getTransitiveDeps(focus) : new Set();
+
+  document.querySelectorAll('.node-group').forEach(function(g) {
+    const name = g.dataset.name;
+    g.classList.remove('selected', 'is-dep', 'is-user', 'dim');
+    if (name === state.selected || name === state.hovered) {
+      g.classList.add('selected');
+    } else if (directDeps.has(name)) {
+      g.classList.add('is-dep');
+    } else if (directUsers.has(name)) {
+      g.classList.add('is-user');
+    } else if (state.transitive && transDeps.has(name)) {
+      // visible
+    } else if (focus) {
+      g.classList.add('dim');
+    }
+  });
+
+  document.querySelectorAll('.edge-path').forEach(function(e) {
+    const src = e.dataset.src;
+    const dst = e.dataset.dst;
+    e.classList.remove('dep-out', 'dep-in', 'dep-trans', 'dim');
+    e.removeAttribute('marker-end');
+    if (focus) {
+      if (src === focus) {
+        e.classList.add('dep-out');
+        e.setAttribute('marker-end', 'url(#arrow-cyan)');
+      } else if (dst === focus) {
+        e.classList.add('dep-in');
+        e.setAttribute('marker-end', 'url(#arrow-emerald)');
+      } else if (state.transitive && transDeps.has(src) && transDeps.has(dst)) {
+        e.classList.add('dep-trans');
+        e.setAttribute('marker-end', 'url(#arrow-violet)');
+      } else {
+        e.classList.add('dim');
+      }
+    }
+  });
+}
+
+function selectCrate(name) {
+  state.selected = (state.selected === name && !state.hovered) ? null : name;
+  if (state.selected) renderInspector();
+  updateGraphVisuals();
+  renderTable();
+}
+
+function clearFocus() {
+  state.selected = null;
+  state.hovered = null;
+  state.graphFilter = 'all';
+  document.querySelectorAll('#graph-filters .filter-btn[data-filter]').forEach(function(btn) {
+    btn.classList.toggle('active', btn.dataset.filter === 'all');
+  });
+  updateGraphVisuals();
+  renderTable();
+}
+
+function hoverCrate(name) {
+  state.hovered = name;
+  updateGraphVisuals();
+}
+
+function setGraphFilter(f) {
+  state.graphFilter = f;
+  document.querySelectorAll('#graph-filters .filter-btn[data-filter]').forEach(function(btn) {
+    btn.classList.toggle('active', btn.dataset.filter === f);
+  });
+  if (f !== 'all' && SUITE_META[f] && SUITE_META[f].defaultCrate) {
+    state.selected = SUITE_META[f].defaultCrate;
+    renderInspector();
+  } else if (f === 'shared') {
+    state.selected = 'warp_core';
+    renderInspector();
+  }
+  updateGraphVisuals();
+}
+
+function toggleTransitive() {
+  state.transitive = !state.transitive;
+  const btn = document.getElementById('btn-transitive');
+  btn.classList.toggle('active', state.transitive);
+  btn.textContent = state.transitive ? I18N[state.lang].btn_transitive_on : I18N[state.lang].btn_transitive_off;
+  updateGraphVisuals();
+}
+
+function getBuildCmd(c) {
+  if (c.name === 'warp_computer_use_examples') return 'cargo run -p warp_computer_use_examples -- inspect';
+  if (c.name === 'warpui_examples') return 'cargo run -p warpui_examples -- --smoke';
+  if (c.name === 'warp_editor_examples') return 'cargo run -p warp_editor_examples -- demo';
+  if (c.name === 'warp_terminal_examples') return 'cargo run -p warp_terminal_examples -- demo';
+  return 'cargo test -p ' + c.name;
+}
+
+function renderInspector() {
+  const c = BY_NAME[state.selected];
+  const t = I18N[state.lang];
+  const el = document.getElementById('inspector');
+  if (!c) return;
+
+  const cmd = getBuildCmd(c);
+  const licClass = c.license === 'MIT' ? 'mit' : 'agpl';
+  const desc = state.lang === 'zh' ? c.zh : c.en;
+
+  const apisHtml = c.apis.map(function(a) { return '<span class="dep-chip api">' + a + '</span>'; }).join('');
+  const featHtml = c.features.length
+    ? '<div class="insp-sec"><div class="insp-sec-title">' + t.insp_features + '</div><div class="chip-list">'
+      + c.features.map(function(f) { return '<span class="dep-chip api">' + f + '</span>'; }).join('') + '</div></div>'
+    : '';
+  const outHtml = c.deps.length
+    ? c.deps.map(function(d) { return '<button class="dep-chip out" onclick="selectCrate(\'' + d + '\')">' + d + '</button>'; }).join('')
+    : '<span style="font-size:12px;color:var(--accent-cyan);">' + t.insp_none_out + '</span>';
+  const inHtml = c.used_by.length
+    ? c.used_by.map(function(u) { return '<button class="dep-chip in" onclick="selectCrate(\'' + u + '\')">' + u + '</button>'; }).join('')
+    : '<span style="font-size:12px;color:var(--text-muted);">' + t.insp_none_in + '</span>';
+
+  el.innerHTML = ''
+    + '<div class="insp-head"><div class="insp-name">' + c.name + '</div><span class="pill ' + licClass + '">' + c.license + '</span></div>'
+    + '<div class="insp-path">' + c.rel + '</div>'
+    + '<div class="insp-desc">' + desc + '</div>'
+    + '<div class="insp-stats">'
+      + '<div class="insp-stat"><b>' + c.rs_count + '</b><span>' + t.insp_files + '</span></div>'
+      + '<div class="insp-stat"><b style="color:var(--accent-cyan);">' + c.deps.length + '</b><span>' + t.insp_deps + '</span></div>'
+      + '<div class="insp-stat"><b style="color:var(--accent-emerald);">' + c.used_by.length + '</b><span>' + t.insp_used + '</span></div>'
+    + '</div>'
+    + '<div class="insp-sec"><div class="insp-sec-title">' + t.insp_apis + '</div><div class="chip-list">' + apisHtml + '</div></div>'
+    + featHtml
+    + '<div class="insp-sec"><div class="insp-sec-title">' + t.insp_out + ' (' + c.deps.length + ')</div><div class="chip-list">' + outHtml + '</div></div>'
+    + '<div class="insp-sec"><div class="insp-sec-title">' + t.insp_in + ' (' + c.used_by.length + ')</div><div class="chip-list">' + inHtml + '</div></div>'
+    + '<div class="insp-sec"><div class="insp-sec-title">' + t.insp_cmd + '</div><div class="insp-cmd">'
+      + '<code style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + cmd + '</code>'
+      + '<button class="copy-btn" onclick="copyText(this, \'' + cmd.replace(/'/g, "\\'") + '\')">' + t.copy + '</button>'
+    + '</div></div>'
+    + '<div class="insp-links">'
+      + '<a class="doc-btn" href="./' + c.rel + '/README.zh.md">' + t.read_zh + '</a>'
+      + '<a class="doc-btn secondary" href="./' + c.rel + '/README.md">' + t.read_en + '</a>'
+    + '</div>';
+}
+
+function copyText(btn, txt) {
+  if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(function() {});
+  const orig = btn.textContent;
+  btn.textContent = I18N[state.lang].copied;
+  setTimeout(function() { btn.textContent = orig; }, 1200);
+}
+
+function renderPipelineTabs() {
+  const keys = ['computer_use', 'ui', 'editor', 'terminal'];
+  const el = document.getElementById('pipe-tabs');
+  el.innerHTML = keys.map(function(k) {
+    const p = PIPELINES[k];
+    const s = SUITE_META[k];
+    return '<button class="pipe-tab ' + (state.activePipe === k ? 'active' : '') + '" style="--tab-color:' + p.color + ';" onclick="setActivePipe(\'' + k + '\')">' + s.title + '</button>';
+  }).join('');
+}
+
+function setActivePipe(key) {
+  state.activePipe = key;
+  renderPipelineTabs();
+  renderPipelineContent();
+}
+
+function renderPipelineContent() {
+  const p = PIPELINES[state.activePipe];
+  const lang = state.lang;
+  const el = document.getElementById('pipe-content');
+  const stepsHtml = p.steps.map(function(st, idx) {
+    return '<div class="pipe-step" style="--pipe-color:' + p.color + ';">'
+      + '<div class="pipe-step-num"><span>STEP 0' + (idx + 1) + '</span><span>' + (idx < p.steps.length - 1 ? '→' : '✓') + '</span></div>'
+      + '<div class="pipe-step-crate">' + st.crate + '</div>'
+      + '<div class="pipe-step-desc">' + st[lang] + '</div>'
+      + '<div class="pipe-step-symbols">' + st.symbols + '</div></div>';
+  }).join('');
+  el.innerHTML = '<div style="font-size:15px;font-weight:700;color:#fff;margin-bottom:14px;">' + p.title[lang] + '</div>'
+    + '<div class="pipeline-stage-wrap">' + stepsHtml + '</div>'
+    + '<div class="pipe-note">' + p.note[lang] + '</div>';
+}
+
+function setLicFilter(val) {
+  state.licFilter = val;
+  document.querySelectorAll('#license-filters .filter-btn').forEach(function(b) {
+    b.classList.toggle('active', b.dataset.lic === val);
+  });
+  renderTable();
+}
+
+function renderTable() {
+  const input = document.getElementById('search-input');
+  const q = (input ? input.value : '').trim().toLowerCase();
+  const lang = state.lang;
+  const filtered = CRATES.filter(function(c) {
+    if (state.licFilter === 'MIT' && c.license !== 'MIT') return false;
+    if (state.licFilter === 'AGPL-3.0-only' && c.license !== 'AGPL-3.0-only') return false;
+    if (state.licFilter === 'zero' && c.deps.length !== 0) return false;
+    if (!q) return true;
+    const hay = [c.name, c.rel, c.license, c.zh, c.en].concat(c.apis, c.features).join(' ').toLowerCase();
+    return hay.indexOf(q) !== -1;
+  });
+
+  document.getElementById('matrix-count').textContent = filtered.length + ' / ' + CRATES.length;
+  const tbody = document.getElementById('matrix-body');
+  tbody.innerHTML = filtered.map(function(c) {
+    const licCls = c.license === 'MIT' ? 'mit' : 'agpl';
+    const selCls = c.name === state.selected ? 'selected-row' : '';
+    return '<tr class="' + selCls + '" onclick="selectCrate(\'' + c.name + '\')">'
+      + '<td class="td-name"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:' + suiteColor(c.suite) + ';margin-right:8px;"></span>' + c.name + '</td>'
+      + '<td class="td-path">' + c.rel + '</td>'
+      + '<td><span class="pill ' + licCls + '">' + c.license + '</span></td>'
+      + '<td style="color:var(--text-secondary);max-width:440px;">' + (lang === 'zh' ? c.zh : c.en) + '</td>'
+      + '<td class="td-num">' + c.deps.length + '</td>'
+      + '<td class="td-num">' + c.used_by.length + '</td>'
+      + '<td class="td-docs" onclick="event.stopPropagation()">'
+        + '<a href="./' + c.rel + '/README.zh.md">中文</a>'
+        + '<a href="./' + c.rel + '/README.md">EN</a>'
+      + '</td></tr>';
+  }).join('');
+}
+
+function setLang(lang) {
+  state.lang = lang;
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  document.getElementById('btn-zh').classList.toggle('active', lang === 'zh');
+  document.getElementById('btn-en').classList.toggle('active', lang === 'en');
+  document.getElementById('root-readme-link').href = lang === 'zh' ? './README.zh.md' : './README.md';
+  document.getElementById('search-input').placeholder = I18N[lang].search_ph;
+
+  document.querySelectorAll('[data-i18n]').forEach(function(el) {
+    const key = el.getAttribute('data-i18n');
+    if (I18N[lang][key]) el.textContent = I18N[lang][key];
+  });
+  const btnT = document.getElementById('btn-transitive');
+  btnT.textContent = state.transitive ? I18N[lang].btn_transitive_on : I18N[lang].btn_transitive_off;
+
+  renderSuiteCards();
+  buildSvg();
+  renderInspector();
+  renderPipelineTabs();
+  renderPipelineContent();
+  renderTable();
+}
+
+computePositions();
+setLang('zh');
+</script>
+</body>
+</html>
