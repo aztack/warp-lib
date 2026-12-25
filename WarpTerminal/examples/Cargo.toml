@@ -1,0 +1,31 @@
+[package]
+name = "warp_terminal_examples"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[[bin]]
+name = "block_terminal_runner"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+async-broadcast.workspace = true
+async-channel.workspace = true
+async-trait.workspace = true
+clap.workspace = true
+env_logger.workspace = true
+warp_features.workspace = true
+regex.workspace = true
+regex_dfas.workspace = true
+secret_redaction.workspace = true
+smol_str.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+typed-path.workspace = true
+warp_completer.workspace = true
+warp_terminal.workspace = true
+warp_util.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix = { workspace = true, features = ["fs", "process", "term"] }

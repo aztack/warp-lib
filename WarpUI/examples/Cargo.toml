@@ -1,0 +1,17 @@
+[package]
+name = "warpui_examples"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "warpui_workbench"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+env_logger.workspace = true
+pathfinder_color.workspace = true
+pathfinder_geometry.workspace = true
+warpui.workspace = true

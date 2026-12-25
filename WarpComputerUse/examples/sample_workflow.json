@@ -1,0 +1,16 @@
+{
+  "name": "safe-read-only-desktop-probe",
+  "owner": "computer-use-studio-demo",
+  "background_enabled": false,
+  "capture_after": {
+    "output_path": "/tmp/warp_computer_use_workflow.png",
+    "max_long_edge_px": 1568,
+    "max_total_px": 1150000
+  },
+  "actions": [
+    {
+      "action": { "Wait": 0.05 },
+      "target": "Screen"
+    }
+  ]
+}

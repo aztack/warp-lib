@@ -1,0 +1,25 @@
+[package]
+name = "warp_editor_examples"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[[bin]]
+name = "editor_engine_lab"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+env_logger.workspace = true
+warp_features.workspace = true
+futures-lite.workspace = true
+markdown_parser.workspace = true
+pathfinder_color.workspace = true
+string-offset.workspace = true
+vec1.workspace = true
+vim.workspace = true
+warp_editor.workspace = true
+warpui.workspace = true
+warpui_core.workspace = true
